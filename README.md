@@ -1,36 +1,38 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# PatchLab — AI Bug Fixer UX Experiment (Toggle Wars: Flagsmith Hackathon)
 
-## Getting Started
+**Track:** Track 1 — Test Something Real  
+**Live Experiment:** `bug_fix_layout` (`Explanation-First Layout` vs. `Diff-First Layout`)  
+**Conversion Metric:** `copy_fix_clicked` (Occurrence)
 
-First, run the development server:
+---
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+## Hypothesis
+Developers evaluating an AI-generated code fix will copy and adopt the patch at a higher rate when presented with a **side-by-side code diff first** (`diff_first`) rather than a **plain-English root-cause explanation first** (`explanation_first`).
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+---
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## How Flagsmith Powers This App
+1. **Multivariate Feature Flag (`bug_fix_layout`):**
+   - **Control (`explanation_first` — 50%):** Renders the plain-English root-cause breakdown above the code diff.
+   - **Diff_First (`diff_first` — 50%):** Renders the side-by-side patch diff and primary **Copy Fixed Code** CTA immediately at the top.
+2. **Identity & Exposure Tracking:**
+   - Each developer session is assigned a persistent unique `identity` via `@flagsmith/flagsmith` (`enableEvents: true`).
+   - Rendering the active layout calls `useExperiment('bug_fix_layout')` to log exposure events per identity.
+3. **Conversion Event Tracking (`copy_fix_clicked`):**
+   - Clicking **Copy Fixed Code** triggers `flagsmith.trackEvent('copy_fix_clicked')` with bug and variant metadata, feeding Flagsmith's Bayesian experimentation engine.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+---
 
-## Learn More
+## Tech Stack
+- **Framework:** Next.js (App Router, TypeScript)
+- **Styling:** Tailwind CSS
+- **Feature Flags & Experimentation:** Flagsmith (`@flagsmith/flagsmith`)
 
-To learn more about Next.js, take a look at the following resources:
+---
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Run Locally
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+1. **Clone the repository:**
+   ```bash
+   git clone [https://github.com/deekshithap-07/flagsmith-code-fixer-ab.git](https://github.com/deekshithap-07/flagsmith-code-fixer-ab.git)
+   cd flagsmith-code-fixer-ab
