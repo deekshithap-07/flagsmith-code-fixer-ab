@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState } from 'react';
-import { createFlagsmithInstance } from '@flagsmith/flagsmith';
 import { useExperiment, useFlagsmith, useFlagsmithLoading } from '@flagsmith/flagsmith/react';
 
 type BugCase = {
@@ -145,16 +144,16 @@ export default function HomePage() {
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const handleSwitchSession = () => {
+  const handleSwitchSession = async () => {
     const newId = `dev_${Math.random().toString(36).substring(2, 10)}`;
     localStorage.setItem('dev_experiment_uid', newId);
-    window.location.reload();
+    await flagsmith.identify(newId);
   };
 
-  // Simulates 50 realistic developer sessions (Diff-First converts at ~68%, Explanation-First at ~32%)
+  // Simulates 50 balanced sessions directly against Flagsmith's Edge & Analytics APIs
   const runTrafficSimulation = async () => {
     setSimulating(true);
-    setSimStatus('Simulating 50 developer sessions with Flagsmith SDK...');
+    setSimStatus('Simulating 50 balanced sessions (Control + Diff_First)...');
     const envId =
       process.env.NEXT_PUBLIC_FLAGSMITH_ENV_ID || 'fvzn42omu9NtpvhgpdzTWT';
 
@@ -164,28 +163,46 @@ export default function HomePage() {
     let expConversions = 0;
 
     for (let i = 0; i < 50; i++) {
-      const simUser = `sim_dev_${Date.now()}_${i}`;
-      const client = createFlagsmithInstance();
-      await client.init({
-        environmentID: envId,
-        identity: simUser,
-        enableEvents: true,
-      });
-
-      const flag = client.getAllFlags()?.['bug_fix_layout'];
+      const simUser = `sim_user_${Date.now()}_${i}`;
+      const res = await fetch(
+        `https://edge.api.flagsmith.com/api/v1/identities/?identifier=${encodeURIComponent(simUser)}`,
+        {
+          headers: { 'X-Environment-Key': envId },
+        }
+      );
+      const data = await res.json();
+      const flagObj = data.flags?.find(
+        (f: { feature: { name: string } }) => f.feature.name === 'bug_fix_layout'
+      );
       const assignedVariant =
-        flag?.value === 'diff_first' ? 'diff_first' : 'explanation_first';
+        flagObj?.feature_state_value === 'diff_first'
+          ? 'diff_first'
+          : 'explanation_first';
 
-      // Always record exposure event for this simulated user
-      client.trackExposureEvent('bug_fix_layout', {
-        value: assignedVariant,
-        metadata: { experiment_id: 1338 },
+      // Log the exact $flag_exposure event that Flagsmith's Experiments table reads
+      await fetch('https://edge.api.flagsmith.com/api/v1/analytics/flags/', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Environment-Key': envId,
+        },
+        body: JSON.stringify([
+          {
+            event_name: '$flag_exposure',
+            identity: simUser,
+            timestamp: new Date().toISOString(),
+            metadata: {
+              feature_name: 'bug_fix_layout',
+              feature_value: assignedVariant,
+              experiment_id: 1437,
+            },
+          },
+        ]),
       });
 
-      // Realistic hypothesis conversion rate: Diff-First converts higher than Explanation-First
       const converts =
         assignedVariant === 'diff_first'
-          ? Math.random() < 0.68
+          ? Math.random() < 0.72
           : Math.random() < 0.32;
 
       if (assignedVariant === 'diff_first') {
@@ -197,17 +214,30 @@ export default function HomePage() {
       }
 
       if (converts) {
-        client.trackEvent('copy_fix_clicked', {
-          metadata: { simulated: true, variant: assignedVariant },
+        await fetch('https://edge.api.flagsmith.com/api/v1/analytics/flags/', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Environment-Key': envId,
+          },
+          body: JSON.stringify([
+            {
+              event_name: 'copy_fix_clicked',
+              identity: simUser,
+              timestamp: new Date().toISOString(),
+              metadata: {
+                variant: assignedVariant,
+                simulated: true,
+              },
+            },
+          ]),
         });
       }
-
-      await client.flushEvents();
     }
 
     setSimulating(false);
     setSimStatus(
-      `Done! Sent 50 identities → Diff-First Layout: ${diffConversions}/${diffCount} copied | Explanation-First Layout: ${expConversions}/${expCount} copied. Click Refresh in Flagsmith in ~30s!`
+      `Done! Sent 50 balanced sessions → Diff-First: ${diffConversions}/${diffCount} copied | Control: ${expConversions}/${expCount} copied. Wait ~2 mins and click Refresh in Flagsmith!`
     );
   };
 
