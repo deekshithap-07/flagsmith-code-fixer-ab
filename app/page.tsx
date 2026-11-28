@@ -107,7 +107,8 @@ const BUG_CASES: BugCase[] = [
 
 export default function HomePage() {
   const flagsmith = useFlagsmith();
-  const { isLoading } = useFlagsmithLoading();
+  const loadingState = useFlagsmithLoading();
+const isLoading = typeof loadingState === 'boolean' ? loadingState : Boolean(loadingState?.isLoading || loadingState?.isFetching);
 
   // useExperiment resolves `bug_fix_layout` AND logs a `$flag_exposure` event
   const experimentFlag = useExperiment('bug_fix_layout');
