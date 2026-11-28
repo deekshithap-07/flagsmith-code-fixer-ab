@@ -150,62 +150,34 @@ export default function HomePage() {
     await flagsmith.identify(newId);
   };
 
-  // Simulates 50 balanced sessions directly against Flagsmith's Edge & Analytics APIs
+  // Drives the real mounted FlagsmithProvider + useExperiment hook across 40 users
   const runTrafficSimulation = async () => {
     setSimulating(true);
-    setSimStatus('Simulating 50 balanced sessions (Control + Diff_First)...');
-    const envId =
-      process.env.NEXT_PUBLIC_FLAGSMITH_ENV_ID || 'fvzn42omu9NtpvhgpdzTWT';
+    setSimStatus('Simulating 40 live user sessions (takes ~15s)...');
 
     let diffCount = 0;
     let diffConversions = 0;
     let expCount = 0;
     let expConversions = 0;
 
-    for (let i = 0; i < 50; i++) {
-      const simUser = `sim_user_${Date.now()}_${i}`;
-      const res = await fetch(
-        `https://edge.api.flagsmith.com/api/v1/identities/?identifier=${encodeURIComponent(simUser)}`,
-        {
-          headers: { 'X-Environment-Key': envId },
-        }
-      );
-      const data = await res.json();
-      const flagObj = data.flags?.find(
-        (f: { feature: { name: string } }) => f.feature.name === 'bug_fix_layout'
-      );
-      const assignedVariant =
-        flagObj?.feature_state_value === 'diff_first'
+    for (let i = 0; i < 40; i++) {
+      const simUser = `live_sim_${Date.now()}_${i}`;
+      await flagsmith.identify(simUser);
+
+      // Wait 350ms so React re-renders useExperiment() and dispatches the real exposure
+      await new Promise((r) => setTimeout(r, 350));
+
+      const currentVal =
+        flagsmith.getValue('bug_fix_layout') === 'diff_first'
           ? 'diff_first'
           : 'explanation_first';
 
-      // Log the exact $flag_exposure event that Flagsmith's Experiments table reads
-      await fetch('https://edge.api.flagsmith.com/api/v1/analytics/flags/', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Environment-Key': envId,
-        },
-        body: JSON.stringify([
-          {
-            event_name: '$flag_exposure',
-            identity: simUser,
-            timestamp: new Date().toISOString(),
-            metadata: {
-              feature_name: 'bug_fix_layout',
-              feature_value: assignedVariant,
-              experiment_id: 1437,
-            },
-          },
-        ]),
-      });
-
       const converts =
-        assignedVariant === 'diff_first'
+        currentVal === 'diff_first'
           ? Math.random() < 0.72
           : Math.random() < 0.32;
 
-      if (assignedVariant === 'diff_first') {
+      if (currentVal === 'diff_first') {
         diffCount++;
         if (converts) diffConversions++;
       } else {
@@ -214,30 +186,15 @@ export default function HomePage() {
       }
 
       if (converts) {
-        await fetch('https://edge.api.flagsmith.com/api/v1/analytics/flags/', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Environment-Key': envId,
-          },
-          body: JSON.stringify([
-            {
-              event_name: 'copy_fix_clicked',
-              identity: simUser,
-              timestamp: new Date().toISOString(),
-              metadata: {
-                variant: assignedVariant,
-                simulated: true,
-              },
-            },
-          ]),
+        flagsmith.trackEvent('copy_fix_clicked', {
+          metadata: { simulated: true, variant: currentVal },
         });
       }
     }
 
     setSimulating(false);
     setSimStatus(
-      `Done! Sent 50 balanced sessions → Diff-First: ${diffConversions}/${diffCount} copied | Control: ${expConversions}/${expCount} copied. Wait ~2 mins and click Refresh in Flagsmith!`
+      `Done! 40 live sessions → Diff-First: ${diffConversions}/${diffCount} | Control: ${expConversions}/${expCount}. Wait ~2 mins and click Refresh in Flagsmith!`
     );
   };
 
@@ -419,7 +376,7 @@ export default function HomePage() {
               Hackathon Traffic Simulator (Optional)
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              Generates 50 unique user identities, logs Flagsmith exposures, and triggers{' '}
+              Generates 40 live user sessions, logs Flagsmith exposures, and triggers{' '}
               <code className="text-slate-300">copy_fix_clicked</code> events so you can inspect
               win probability in Flagsmith.
             </p>
@@ -429,7 +386,7 @@ export default function HomePage() {
             disabled={simulating}
             className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-xs font-semibold text-white border border-slate-700 cursor-pointer"
           >
-            {simulating ? 'Running 50 Sessions...' : 'Simulate 50 Users'}
+            {simulating ? 'Running 40 Sessions...' : 'Simulate 40 Users'}
           </button>
         </div>
         {simStatus && (
